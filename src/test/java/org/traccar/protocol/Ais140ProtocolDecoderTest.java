@@ -119,14 +119,8 @@ public class Ais140ProtocolDecoderTest extends ProtocolTest {
         assertEquals(125400.0, locPos.getAttributes().get(Position.KEY_ODOMETER));
         assertEquals("A", locPos.getAttributes().get("fenceId"));
 
-        // Verify Server ACKs sent to channel
-        NetworkMessage loginAck = readNetworkMessage(channel);
-        assertNotNull(loginAck, "Server should send ACK for Login");
-        assertTrue(((String) loginAck.getMessage()).startsWith("$LGN,"));
-
-        NetworkMessage locAck = readNetworkMessage(channel);
-        assertNotNull(locAck, "Server should send ACK for Location");
-        assertEquals("$ACK,002165*\r\n", locAck.getMessage());
+        // Atlanta Table-1 login and ASPL CP packets must not receive server replies
+        assertNull(readNetworkMessage(channel), "Atlanta login should not receive ACK");
     }
 
     @Test
@@ -161,9 +155,7 @@ public class Ais140ProtocolDecoderTest extends ProtocolTest {
         assertEquals(28.359692, pos.getLatitude(), 0.0001);
         assertEquals(10000.0, pos.getAttributes().get(Position.KEY_ODOMETER));
 
-        NetworkMessage ack = readNetworkMessage(channel);
-        assertNotNull(ack);
-        assertEquals("$ACK,000045*\r\n", ack.getMessage());
+        assertNull(readNetworkMessage(channel), "ASPL CP should not receive ACK");
     }
 
     @Test
@@ -189,9 +181,7 @@ public class Ais140ProtocolDecoderTest extends ProtocolTest {
         assertEquals(55500.0, pos.getAttributes().get(Position.KEY_ODOMETER));
         assertEquals("B", pos.getAttributes().get("fenceId"));
 
-        NetworkMessage ack = readNetworkMessage(channel);
-        assertNotNull(ack);
-        assertEquals("$ACK,000100*\r\n", ack.getMessage());
+        assertNull(readNetworkMessage(channel), "ASPL CP should not receive ACK");
     }
 
     @Test
@@ -221,16 +211,17 @@ public class Ais140ProtocolDecoderTest extends ProtocolTest {
                 OutputStream out = socket.getOutputStream();
                 BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
 
-                // 1. Send Login via live TCP socket
-                out.write("$,GA01AA1234,864495039240301,V1.1.2,VERSION1.0,28.359791,N,76.927086,E\r\n".getBytes(StandardCharsets.US_ASCII));
+                // 1. Send non-ASPL $LGN via live TCP socket
+                out.write("$LGN,DL1RQ2455,864495039240301,2.1.1,AIS140,28.359791,N,76.927086,E*36\r\n"
+                        .getBytes(StandardCharsets.US_ASCII));
                 out.flush();
 
                 String loginResponse = in.readLine();
                 assertNotNull(loginResponse, "Live socket should receive login response");
                 assertTrue(loginResponse.startsWith("$LGN,"), "Login response format check: " + loginResponse);
 
-                // 2. Send Location via live TCP socket
-                out.write(("$,CP,ASPL,V1.1.1,NR,01,L,864495039240301,GA01AA1234,1,21082018,102209,"
+                // 2. Send non-ASPL CP Location via live TCP socket
+                out.write(("$,CP,VEND,V1.1.1,NR,01,L,864495039240301,GA01AA1234,1,21082018,102209,"
                         + "28.359692,N,76.927437,E,25.5,36.00,8,269.0,1.2,1.7,Airtel,1,1,12.2,4.0,0,C,25,"
                         + "404,10,209,c342,6d17,209,24,d2fb,209,20,d2fc,209,19,c344,209,19,0111,00,"
                         + "002165,125.4,A,t=25 N=12.5,*\r\n").getBytes(StandardCharsets.US_ASCII));

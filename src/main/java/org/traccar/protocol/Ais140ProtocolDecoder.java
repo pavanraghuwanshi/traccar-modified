@@ -45,7 +45,6 @@ public class Ais140ProtocolDecoder extends BaseProtocolDecoder {
         ALARMS.put("DT", Position.ALARM_TAMPERING);
         ALARMS.put("OD", Position.ALARM_OVERSPEED);
         ALARMS.put("OS", Position.ALARM_OVERSPEED);
-        ALARMS.put("PC", Position.ALARM_POWER_CUT);
         ALARMS.put("FIX", Position.ALARM_GEOFENCE_ENTER);
         ALARMS.put("FOX", Position.ALARM_GEOFENCE_EXIT);
     }
@@ -755,27 +754,27 @@ public class Ais140ProtocolDecoder extends BaseProtocolDecoder {
         if (channel != null && decoded != null) {
             boolean isAsplAny = "ASPL".equalsIgnoreCase(value(finalValues, 1))
                     || "ASPL".equalsIgnoreCase(value(finalValues, 2));
-            boolean isCommaDelimitedLogin = isCommaDelimitedLoginPacket(finalValues) && !isAsplAny;
-            boolean isLogin = isCommaDelimitedLogin || ("LGN".equals(header) && !isAsplAny);
-            if (isLogin) {
-                SimpleDateFormat dateFormat = new SimpleDateFormat("ddMMyyyyHHmmss");
-                dateFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
-                String response = "$LGN," + dateFormat.format(new Date()) + "*\r\n";
-                channel.writeAndFlush(new NetworkMessage(response, remoteAddress));
-            } else if ("CP".equals(header) || ("EPB".equals(header) && !isAsplAny)) {
-                if (decoded instanceof Position pos && pos.getAttributes().containsKey(Position.KEY_INDEX)) {
-                    int idx = (Integer) pos.getAttributes().get(Position.KEY_INDEX);
-                    if (idx > 0) {
-                        String ack = "$ACK," + String.format("%06d", idx) + "*\r\n";
-                        channel.writeAndFlush(new NetworkMessage(ack, remoteAddress));
+            if (!isAsplAny && !isCommaDelimitedLoginPacket(finalValues)) {
+                if ("LGN".equals(header)) {
+                    SimpleDateFormat dateFormat = new SimpleDateFormat("ddMMyyyyHHmmss");
+                    dateFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+                    String response = "$LGN," + dateFormat.format(new Date()) + "*\r\n";
+                    channel.writeAndFlush(new NetworkMessage(response, remoteAddress));
+                } else if ("CP".equals(header) || "EPB".equals(header)) {
+                    if (decoded instanceof Position pos && pos.getAttributes().containsKey(Position.KEY_INDEX)) {
+                        int idx = (Integer) pos.getAttributes().get(Position.KEY_INDEX);
+                        if (idx > 0) {
+                            String ack = "$ACK," + String.format("%06d", idx) + "*\r\n";
+                            channel.writeAndFlush(new NetworkMessage(ack, remoteAddress));
+                        } else {
+                            channel.writeAndFlush(new NetworkMessage("$ACK*\r\n", remoteAddress));
+                        }
                     } else {
                         channel.writeAndFlush(new NetworkMessage("$ACK*\r\n", remoteAddress));
                     }
-                } else {
+                } else if ("HP".equals(header) || "HLP".equals(header)) {
                     channel.writeAndFlush(new NetworkMessage("$ACK*\r\n", remoteAddress));
                 }
-            } else if ("HP".equals(header) || ("HLP".equals(header) && !isAsplAny)) {
-                channel.writeAndFlush(new NetworkMessage("$ACK*\r\n", remoteAddress));
             }
         }
 
